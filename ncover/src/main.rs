@@ -989,7 +989,7 @@ fn build_help(window: &ApplicationWindow, shared: &SharedState, to_edit: &Toggle
         "Open a file, or Browse a folder and step with \u{2190} \u{2192}.",
         "Frame it: Fit, Cover, Centre, 1:1, or drag and scroll.",
         "Click any pixel to pick its colour.",
-        "Build: Blank (White or Clear), Invert, + Background, + Square, + Type, and a Disc. Steps stack; Reset clears them.",
+        "Build: Blank (White or Clear), Invert, + Background, + Square, + Border (over the edges), + Type, and a Disc. Steps stack; Reset clears them.",
         "Undo Ctrl+Z, redo Ctrl+Shift+Z or Ctrl+Y.",
         "Save PNG\u{2026} writes a copy. Overwrite replaces the original PNG or JPEG, after asking.",
     ]);
@@ -4213,6 +4213,31 @@ fn build_image_view(window: &ApplicationWindow, shared: &SharedState) -> ImageVi
     bld.set_visible(false);
     box_.append(&bld);
 
+    // ---- Border: drawn over the canvas edges, the picture keeps its size ----
+    let brd = GBox::new(Orientation::Horizontal, 6);
+    let brd_lbl = Label::new(Some("Border"));
+    brd_lbl.add_css_class("dim-label");
+    brd.append(&brd_lbl);
+    let bd_scale = gtk::Scale::with_range(Orientation::Horizontal, 1.0, 200.0, 1.0);
+    bd_scale.set_value(20.0);
+    bd_scale.set_hexpand(true);
+    bd_scale.set_draw_value(true);
+    bd_scale.set_value_pos(gtk::PositionType::Right);
+    bd_scale.set_format_value_func(|_, v| format!("{v:.0} px"));
+    bd_scale.set_tooltip_text(Some("Border width, in pixels of the canvas (arrow keys step by one)"));
+    brd.append(&bd_scale);
+    let w_border = ColourWell::new(shared, Rgb { r: 255, g: 255, b: 255 }, "Border colour");
+    brd.append(&w_border.widget);
+    let b_border = Button::with_label("+ Border");
+    b_border.set_tooltip_text(Some(
+        "Draw a square border over the edges of the canvas, in the well's colour. The picture keeps its size; its edges are covered. \
+         To try another width, undo and add it again; a narrower one on top of a wider one makes a double border.",
+    ));
+    brd.append(&b_border);
+    box_.append(&brd);
+    // The row comes and goes with the Build row; both need an open image.
+    bld.bind_property("visible", &brd, "visible").sync_create().build();
+
     // ---- Type: words set in a font, exported as outlines (text.rs) ---------
     // + Type adds a step from these controls. While the LAST step is type,
     // the controls edit it live — so you set the words by looking at them —
@@ -4454,6 +4479,16 @@ fn build_image_view(window: &ApplicationWindow, shared: &SharedState) -> ImageVi
         move |_| {
             push_op(Operation::Square { frac: sq_scale.value() / 100.0, colour: w_square.get() })
         }
+    ));
+
+    b_border.connect_clicked(clone!(
+        #[strong]
+        push_op,
+        #[strong]
+        w_border,
+        #[weak]
+        bd_scale,
+        move |_| push_op(Operation::Border { width: bd_scale.value().round() as i32, colour: w_border.get() })
     ));
 
     // ---- Type behaviour ----

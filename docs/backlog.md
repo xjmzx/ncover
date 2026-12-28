@@ -127,10 +127,9 @@ make that list easy to see and hand back, maybe as its own Export.
 
 **Features, later**
 
-- **A square border / frame** at 20, 40, 80 or 100 px, drawn round the
-  image (Edit, and perhaps a Batch job). Open: inside the canvas (the art
-  shrinks to make room) or outside it (the canvas grows); the colour from
-  the picker, like the background.
+- ~~**A square border / frame**~~ — **built 2026-12-28** in Edit, as
+  **+ Border**: drawn over the canvas edges, so neither the art nor the
+  canvas changes size. Still open: whether it should also be a Batch job.
 - **Desaturate / greyscale**, if feasible: an `Operation` in the
   composition (so it has its vector form via an SVG colour matrix, as
   Invert does), and perhaps a Batch job. Fits the monochrome-by-default

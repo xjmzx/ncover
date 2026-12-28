@@ -31,10 +31,10 @@ X11 screen picker and grew into a small artwork tool. Part of the `n.*` suite.
 - Place a source on a square canvas (200–1000 px) with drag, zoom, snapping and a
   grid.
 - **Build:** a blank canvas (white, or clear for a transparent start), Invert, a background colour behind the picture,
-  centred squares, and a mask — disc, rounded or chamfered square, fitted to
+  centred squares, a square border drawn over the edges, and a mask — disc, rounded or chamfered square, fitted to
   the canvas or to the artwork — with alpha / white / colour / gradient
   corners. The steps stack.
-- **Colour wells** for every colour a step uses (type, square, background,
+- **Colour wells** for every colour a step uses (type, square, border, background,
   mask fills, Batch's fills): the system colour chooser, plus a palette
   button holding your current pick, recent colours and pinned palettes.
 - **Type:** words set in any installed font, sized as a fraction of the

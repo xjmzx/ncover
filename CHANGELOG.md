@@ -11,6 +11,26 @@ to diverge. Its version numbers are independent of these.
 
 ## [Unreleased]
 
+### Added
+- **+ Border**: a square border, 1–200 px wide (20 to start) in its own
+  well's colour, drawn **over** the edges of the canvas. The picture keeps
+  its size and place and its outer edge is covered; the canvas does not grow.
+  It is a step like the others: it stacks, undoes, and goes into Save PNG,
+  Save SVG and Overwrite. A narrower border on top of a wider one makes a
+  double border.
+
+### For the macOS sibling
+- **Built here first, not on the Mac yet: Border.** The backlog had left open
+  whether the canvas grows or the art shrinks; the decision is neither, it is
+  an overlay. The shape: an operation with a `width` in canvas pixels and a
+  colour; opaque, covering every pixel nearer than `width` to an edge, alpha
+  inside untouched, a solid fill from half the canvas up. Its vector form is
+  one even-odd `<path>`, so it never blocks SVG export.
+- **Tests to port, by name**:
+  `a_border_covers_the_edges_and_leaves_the_inside_alone`
+  (`ncover/src/composition.rs`) and `a_border_is_the_same_in_the_svg`
+  (`ncover/src/vector.rs`, exact agreement with librsvg).
+
 ## [0.9.0] — 2026-11-24
 
 ### Added

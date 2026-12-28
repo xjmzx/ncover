@@ -321,6 +321,9 @@ export to be worth having.
   transparent vector source with no SVG ground. The Mac's Blank is
   white-only, so this is a divergence until it follows. The 0.9.0 release
   notes carry the shape and the two tests to port.
+- **Border** (unreleased, 2026-12-28): a square border drawn over the canvas
+  edges, width in canvas pixels, vector form one even-odd path. The CHANGELOG
+  section carries the shape and the two tests to port.
 
 ## The other direction, after 0.4.0
 

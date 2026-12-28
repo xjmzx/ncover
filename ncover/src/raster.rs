@@ -235,6 +235,33 @@ pub(crate) fn stamp_square(base: &gdk_pixbuf::Pixbuf, frac: f64, c: Rgb) -> Resu
     Ok(pb)
 }
 
+/// Draw an opaque border `width` px wide over a COPY of `base`, along the
+/// canvas edges. It is laid ON the picture: the artwork keeps its size and
+/// its outer `width` px are covered. The inside is untouched, alpha included.
+/// From half the canvas up there is no inside left, and it is a solid fill.
+pub(crate) fn draw_border(base: &gdk_pixbuf::Pixbuf, width: i32, c: Rgb) -> Result<gdk_pixbuf::Pixbuf> {
+    let pb = base.copy().context("could not copy the canvas")?;
+    if width <= 0 {
+        return Ok(pb); // no width is a no-op, not an error
+    }
+    let (w, h, n, rs) = (pb.width(), pb.height(), pb.n_channels() as usize, pb.rowstride() as usize);
+    let has_a = pb.has_alpha();
+    let bytes = unsafe { pb.pixels() };
+    for y in 0..h {
+        for x in 0..w {
+            if x.min(y).min(w - 1 - x).min(h - 1 - y) >= width {
+                continue;
+            }
+            let i = y as usize * rs + x as usize * n;
+            bytes[i..i + 3].copy_from_slice(&[c.r, c.g, c.b]);
+            if has_a {
+                bytes[i + 3] = 255;
+            }
+        }
+    }
+    Ok(pb)
+}
+
 /// Put a solid colour BEHIND everything on the canvas: each pixel is laid
 /// over `c` by its own alpha, and comes out opaque. Transparent ground (the
 /// bars Fit leaves, a disc's Alpha corners) becomes `c`; opaque pixels are

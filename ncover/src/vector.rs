@@ -315,6 +315,22 @@ pub(crate) fn render_vector(doc: &Composition) -> Result<String> {
                     f(o), f(o), f(side), f(side), hex(colour)
                 ));
             }
+            Operation::Border { width, colour } => {
+                // Drawn ON what came before: the canvas with its inside cut
+                // out (even-odd). Whole pixels, so it lands as the raster does.
+                let b = width.max(0) as f64;
+                let inside = if 2.0 * b < c {
+                    format!("M{} {}H{}V{}H{}Z", f(b), f(b), f(c - b), f(c - b), f(b))
+                } else {
+                    String::new()
+                };
+                if width > 0 {
+                    body.push_str(&format!(
+                        r#"<path fill-rule="evenodd" d="M0 0H{}V{}H0Z{inside}" fill="{}"/>"#,
+                        f(c), f(c), hex(colour)
+                    ));
+                }
+            }
             Operation::Background(col) => {
                 // UNDER what is drawn: earlier in document order.
                 body = format!(r#"<rect width="{}" height="{}" fill="{}"/>{body}"#, f(c), f(c), hex(col));
@@ -508,6 +524,17 @@ mod vector_tests {
         d.ops.push(Operation::Mask { shape: Mask::Rounded(0.4), fill: OuterFill::Alpha, fit: MaskFit::Canvas });
         let (mean, far) = agreement(&d);
         assert!(mean < 3.0 && far < 0.02, "mean {mean:.2}, far {:.2}%", far * 100.0);
+    }
+
+    #[test]
+    fn a_border_is_the_same_in_the_svg() {
+        for width in [0, 1, 20, 100, 150] {
+            let mut d = clear_doc(200);
+            d.ops.push(Operation::Square { frac: 0.5, colour: Rgb { r: 0, g: 0, b: 0 } });
+            d.ops.push(Operation::Border { width, colour: Rgb { r: 200, g: 30, b: 60 } });
+            assert_eq!(d.vector_refusal(), None);
+            assert_eq!(agreement(&d), (0.0, 0.0), "{width} px");
+        }
     }
 
     /// The reason to want Clear: Background shows straight away, behind

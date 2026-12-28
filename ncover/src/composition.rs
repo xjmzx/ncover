@@ -50,6 +50,10 @@ pub(crate) enum Operation {
     Template(Placement),
     /// An opaque, centred square; `frac` is its side as a fraction of the canvas.
     Square { frac: f64, colour: Rgb },
+    /// An opaque border along the canvas edges, drawn OVER the picture, which
+    /// keeps its size. `width` is in canvas pixels, not a fraction: a border
+    /// is asked for as "20 px", and a size change drops the steps anyway.
+    Border { width: i32, colour: Rgb },
     /// A solid colour behind everything so far; the canvas comes out opaque.
     Background(Rgb),
     /// Words set in a font, drawn over what is there (text.rs). Exported as
@@ -66,6 +70,7 @@ impl Operation {
             Operation::Invert => "Invert".into(),
             Operation::Template(_) => "Template".into(),
             Operation::Square { .. } => "Square".into(),
+            Operation::Border { .. } => "Border".into(),
             Operation::Background(_) => "Background".into(),
             Operation::Text(t) => t.label(),
         }
@@ -179,6 +184,7 @@ pub(crate) fn render_raster(doc: &Composition) -> Result<gdk_pixbuf::Pixbuf> {
             Operation::Invert => invert_rgb(&cur)?,
             Operation::Template(_) => cur, // a guide, never a mark
             Operation::Square { frac, colour } => stamp_square(&cur, frac, colour)?,
+            Operation::Border { width, colour } => draw_border(&cur, width, colour)?,
             Operation::Background(c) => fill_behind(&cur, c)?,
             Operation::Text(ref t) => draw_text(&cur, t)?,
         };
@@ -201,6 +207,7 @@ pub(crate) fn render_for_write(doc: &Composition) -> Result<gdk_pixbuf::Pixbuf> 
             Operation::Invert => invert_rgb(&cur)?,
             Operation::Template(_) => cur, // a guide, never a mark
             Operation::Square { frac, colour } => stamp_square(&cur, frac, colour)?,
+            Operation::Border { width, colour } => draw_border(&cur, width, colour)?,
             Operation::Background(c) => fill_behind(&cur, c)?,
             Operation::Text(ref t) => draw_text(&cur, t)?,
         };
@@ -450,6 +457,30 @@ mod composition_tests {
             bytes(&render_raster(&d).unwrap()),
             bytes(&compose(&d.source.raster, p, 100).unwrap())
         );
+    }
+
+    /// The border lies over the picture: the edges are covered, exactly to its
+    /// width, and what is inside does not move or change.
+    #[test]
+    fn a_border_covers_the_edges_and_leaves_the_inside_alone() {
+        let red = Rgb { r: 200, g: 30, b: 60 };
+        let mut d = Composition::new(src(256, 256, 0x3366cc80), 100);
+        let before = render_raster(&d).unwrap();
+        d.ops.push(Operation::Border { width: 20, colour: red });
+        for after in [render_raster(&d).unwrap(), render_for_write(&d).unwrap()] {
+            let (a, b) = (after.read_pixel_bytes(), before.read_pixel_bytes());
+            for y in 0..100 {
+                for x in 0..100 {
+                    let inside = (20..80).contains(&x) && (20..80).contains(&y);
+                    let want = if inside { sample(&before, &b, x, y) } else { (200, 30, 60, 255) };
+                    assert_eq!(sample(&after, &a, x, y), want, "at {x},{y}");
+                }
+            }
+        }
+        let base = render_raster(&Composition::new(src(64, 64, 0x3366ccff), 100)).unwrap();
+        assert_eq!(bytes(&draw_border(&base, 0, red).unwrap()), bytes(&base), "no width, no change");
+        let solid = draw_border(&base, 80, red).unwrap();
+        assert_eq!(sample(&solid, &solid.read_pixel_bytes(), 50, 50), (200, 30, 60, 255), "past half, a solid fill");
     }
 
     /// The fold must produce exactly what applying each step to the previous
