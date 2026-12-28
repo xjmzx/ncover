@@ -100,6 +100,9 @@ struct AppData {
     /// once and remembered; the write-back log lives in it.
     #[serde(default)]
     originals: Option<PathBuf>,
+    /// The folder the last cover list was loaded from, where List… opens.
+    #[serde(default)]
+    list_dir: Option<PathBuf>,
 }
 
 fn default_canvas() -> i32 {
@@ -1315,6 +1318,12 @@ fn build_batch(
         .sync_create()
         .build();
     row_r.append(&dd_size);
+    // Convert keeps the pixels as they are, so it has no size to choose.
+    dd_frame.connect_selected_notify(clone!(
+        #[weak]
+        dd_size,
+        move |dd| dd_size.set_visible(dd.selected() != 5)
+    ));
 
     body.append(&row_r);
 
@@ -1527,11 +1536,18 @@ fn build_batch(
         l_src,
         #[weak]
         dd_scope,
+        #[strong]
+        shared,
         move |_| {
             let as_list = dd_scope.selected() == 1;
             let dlg = gtk::FileDialog::builder()
                 .title(if as_list { "Cover list" } else { "Source folder" })
                 .build();
+            // Lists come from one place (ndisc's exports), so open there.
+            let last = shared.borrow().data.list_dir.clone();
+            if let Some(d) = last.filter(|d| as_list && d.is_dir()) {
+                dlg.set_initial_folder(Some(&gio::File::for_path(d)));
+            }
             let done = clone!(
                 #[weak]
                 window,
@@ -1541,6 +1557,8 @@ fn build_batch(
                 list,
                 #[weak]
                 l_src,
+                #[strong]
+                shared,
                 move |res: std::result::Result<gio::File, glib::Error>| {
                     let Ok(f) = res else { return };
                     let Some(p) = f.path() else { return };
@@ -1552,6 +1570,11 @@ fn build_batch(
                     match load_cover_list(&p) {
                         Ok(l) => {
                             l_src.set_text(&list_readout(&p, &l));
+                            {
+                                let mut st = shared.borrow_mut();
+                                st.data.list_dir = p.parent().map(Path::to_path_buf);
+                                let _ = save_data(&st.data);
+                            }
                             *list.borrow_mut() = Some((p, l));
                         }
                         Err(e) => {
@@ -1879,6 +1902,8 @@ fn build_batch(
             format!("\u{2192} square, at most {c} px, same format")
         } else if frame == 4 {
             format!("\u{2192} padded square, at most {c} px, same format")
+        } else if frame == 5 {
+            "\u{2192} JPEG, same size".to_string()
         } else {
             format!("\u{2192} {c}\u{d7}{c} PNG")
         }
@@ -2267,6 +2292,12 @@ fn build_batch(
         let resolve_recipe = resolve_recipe.clone();
         let launch = launch.clone();
         let b_run = b_run.clone();
+        let b_dry = b_dry.clone();
+        let b_stop = b_stop.clone();
+        let stop = stop.clone();
+        let l_why = l_why.clone();
+        let e_match = e_match.clone();
+        let dd_scope = dd_scope.clone();
         Rc::new(move |dry: bool| {
             let lib = into_lib.get();
             let root = if lib { kept.borrow().clone() } else { dst.borrow().clone() };
@@ -2293,44 +2324,94 @@ fn build_batch(
                 launch(dry, lib, scope, recipe, root);
                 return;
             }
-            // "Run (10 of 241 to square)" → "10".
-            let label = b_run.label().map(|s| s.to_string()).unwrap_or_default();
-            let n = label
-                .strip_prefix("Run (")
-                .and_then(|s| s.split(' ').next())
-                .map(|s| s.to_string())
-                .unwrap_or_else(|| "the".into());
-            let dlg = gtk::AlertDialog::builder()
-                .modal(true)
-                .message(format!("Replace {n} covers in the library?"))
-                .detail(format!(
-                    "{} Its original is copied first to the same place under {}, and every swap is \
-                     logged there in {WRITEBACK_LOG}. A cover whose original is already kept is \
-                     refused. Put back last run restores them.",
-                    if recipe.framing == Framing::Convert {
-                        format!(
-                            "Each PNG under {} becomes a JPEG of the same pixels beside it, and the PNG is \
-                             removed: cover.png becomes cover.jpg, so rescan the library in ndisc after.",
-                            scope.guard_root.display()
-                        )
-                    } else {
-                        format!(
-                            "Each cover under {} is replaced where it is, in its own name and format.",
-                            scope.guard_root.display()
-                        )
-                    },
-                    root.display()
-                ))
-                .buttons(["Cancel", "Replace"])
-                .cancel_button(0)
-                .default_button(0)
-                .build();
-            let launch = launch.clone();
-            dlg.choose(Some(&window), gio::Cancellable::NONE, move |res| {
-                if res.ok() == Some(1) {
-                    launch(false, true, scope, recipe, root);
+            // What the files are called: a list may hold covers or label art.
+            let noun = match dd_scope.selected() {
+                3 => "label image",
+                1 => "image",
+                _ => "cover",
+            };
+            let kept_line = format!(
+                "Its original is copied first to the same place under {}, and every swap is \
+                 logged there in {WRITEBACK_LOG}. One whose original is already kept is \
+                 refused. Put back last run restores them.",
+                root.display()
+            );
+            let ask = {
+                let window = window.clone();
+                let launch = launch.clone();
+                move |title: String, detail: String, verb: &str, scope: Scope, root: PathBuf| {
+                    let dlg = gtk::AlertDialog::builder()
+                        .modal(true)
+                        .message(title)
+                        .detail(detail)
+                        .buttons(["Cancel", verb])
+                        .cancel_button(0)
+                        .default_button(0)
+                        .build();
+                    dlg.choose(Some(&window), gio::Cancellable::NONE, move |res| {
+                        if res.ok() == Some(1) {
+                            launch(false, true, scope, recipe, root);
+                        }
+                    });
                 }
+            };
+            if recipe.framing != Framing::Convert {
+                // "Run (10 of 241 to square)" → "10".
+                let label = b_run.label().map(|s| s.to_string()).unwrap_or_default();
+                let n = label.strip_prefix("Run (").and_then(|s| s.split(' ').next()).unwrap_or("the").to_string();
+                let s = if n == "1" { "" } else { "s" };
+                let detail = format!(
+                    "Each {noun} under {} is replaced where it is, in its own name and format. {kept_line}",
+                    scope.guard_root.display()
+                );
+                ask(format!("Replace {n} {noun}{s} in the library?"), detail, "Replace", scope, root);
+                return;
+            }
+
+            // Convert. The Run button counts PNGs, but one with transparent
+            // areas is refused, and only decoding it tells. So look first,
+            // off the UI thread, and ask with the number the run will write.
+            // Stop is live meanwhile, which also keeps the ticker away.
+            stop.store(false, Ordering::Relaxed);
+            b_dry.set_sensitive(false);
+            b_run.set_sensitive(false);
+            b_stop.set_sensitive(true);
+            l_why.set_text("Checking which PNGs can become JPEGs\u{2026}");
+            l_why.set_visible(true);
+            let needle = e_match.text().to_string();
+            let (tx, rx) = async_channel::bounded(1);
+            let halt = stop.clone();
+            let kept_root = root.clone();
+            std::thread::spawn(move || {
+                let (files, _) = find_in_scope(&scope, &needle);
+                let t = convert_tally(&files, &scope.strip, &kept_root, recipe, RENDER_WORKERS, &halt);
+                let _ = tx.send_blocking((scope, t));
             });
+            glib::spawn_future_local(clone!(
+                #[strong]
+                window,
+                #[weak]
+                b_stop,
+                async move {
+                    let answer = rx.recv().await;
+                    // The ticker takes the buttons and the line back from here.
+                    b_stop.set_sensitive(false);
+                    let Ok((scope, Some(t))) = answer else { return };
+                    let refused = refusal_words(t);
+                    if t.write == 0 {
+                        show_error(&window, &format!("Nothing here can be converted. {refused}"));
+                        return;
+                    }
+                    let s = if t.write == 1 { "" } else { "s" };
+                    let detail = format!(
+                        "{refused}{}Each becomes a JPEG of the same pixels beside its PNG under {}, and the PNG is \
+                         removed: cover.png becomes cover.jpg, so rescan the library in ndisc after. {kept_line}",
+                        if refused.is_empty() { "" } else { "\n\n" },
+                        scope.guard_root.display()
+                    );
+                    ask(format!("Convert {} {noun}{s} in the library?", t.write), detail, "Convert", scope, root);
+                }
+            ));
         })
     };
 
@@ -2884,6 +2965,23 @@ fn thumb_texture(t: ThumbBytes) -> gtk::gdk::Texture {
 /// Threads rendering grid thumbnails. Each cell is a decode and a render at
 /// the full canvas size, so a few in parallel keep up with scrolling.
 const RENDER_WORKERS: usize = 4;
+
+/// The PNGs a Convert will refuse, for its confirm. Empty when there are none.
+fn refusal_words(t: ConvertTally) -> String {
+    let pngs = |n: usize| format!("{n} PNG{}", if n == 1 { "" } else { "s" });
+    let mut parts = Vec::new();
+    if t.transparent > 0 {
+        parts.push(format!("{} with transparent areas", pngs(t.transparent)));
+    }
+    if t.other > 0 {
+        parts.push(format!("{} for another reason (Dry run says which)", pngs(t.other)));
+    }
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!("Will be refused and left as they are: {}.", parts.join(", "))
+    }
+}
 
 /// Where a grid cell asks for its render: (position, file).
 /// "0.4.0-beta.2+abc" → "0.4.0": the suite's version chip shows only

@@ -235,6 +235,11 @@ porting further features across.
   `batch_render`, the run's function), and each plan is a generation, so
   workers of an older one stop. Do not render the whole plan up front: a
   whole-library Cover scope is ~2,400 renders at the full canvas size.
+- **A Convert into the library is counted by decoding, before it asks**
+  (`convert_tally`). The Run label counts PNGs from their names; whether one
+  is transparent, and so refused, only its pixels say. The tally asks
+  `WriteBack::one(.., dry)` for every file, the run's own question. Do not
+  put the label's number back into that confirm.
 - **Output names are planned for the whole run (`plan_dests`), never per
   file.** Every output is `.png`, so `batch_dest` alone maps `cover.jpg`
   and `cover.png` in one release to the same file, and the second write

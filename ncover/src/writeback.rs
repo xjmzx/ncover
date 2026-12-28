@@ -167,6 +167,12 @@ impl WriteBack {
         Ok(WriteBack { kept_root: kept_root.to_path_buf(), run, time })
     }
 
+    /// For checking only: nothing is created and no run is named, so only
+    /// `one(.., dry: true)` may be asked of it.
+    fn check(kept_root: &Path) -> WriteBack {
+        WriteBack { kept_root: kept_root.to_path_buf(), run: String::new(), time: String::new() }
+    }
+
     /// Replace `src` (at `rel` under the scope's root) with the recipe's
     /// result, keeping the original at `kept_root/rel`. `Ok(None)`: the job
     /// leaves this file alone. `Ok(Some(kept))`: replaced (or, `dry`, would
@@ -274,6 +280,61 @@ impl WriteBack {
         }
         Ok(Some(kept))
     }
+}
+
+/// What a Convert into the library would do, for its confirm to state.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct ConvertTally {
+    /// PNGs that will become JPEGs.
+    pub(crate) write: usize,
+    /// PNGs refused because they have transparent areas.
+    pub(crate) transparent: usize,
+    /// PNGs refused for any other reason (a JPEG already beside it, an
+    /// original already kept, a file that cannot be read).
+    pub(crate) other: usize,
+}
+
+/// Ask every file the run's own question (`WriteBack::one`, dry). Whether a
+/// PNG is transparent is only known once it is decoded, so this costs what a
+/// dry run costs, spread over `workers` threads. `None` if `stop` was set.
+pub(crate) fn convert_tally(
+    files: &[PathBuf],
+    strip: &Path,
+    kept_root: &Path,
+    r: Recipe,
+    workers: usize,
+    stop: &std::sync::atomic::AtomicBool,
+) -> Option<ConvertTally> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let next = AtomicUsize::new(0);
+    let wb = WriteBack::check(kept_root);
+    let parts: Vec<ConvertTally> = std::thread::scope(|s| {
+        let work = || {
+            let mut t = ConvertTally::default();
+            while !stop.load(Ordering::Relaxed) {
+                let Some(f) = files.get(next.fetch_add(1, Ordering::Relaxed)) else { break };
+                let answer = rel_under(f, strip)
+                    .and_then(|rel| wb.one(f, &rel, r, true).map_err(|e| format!("{e:#}")));
+                match answer {
+                    Ok(Some(_)) => t.write += 1,
+                    Ok(None) => {} // not a PNG: left alone, not refused
+                    Err(e) if e.contains("transparent areas") => t.transparent += 1,
+                    Err(_) => t.other += 1,
+                }
+            }
+            t
+        };
+        let running: Vec<_> = (0..workers.max(1)).map(|_| s.spawn(work)).collect();
+        running.into_iter().map(|h| h.join().unwrap_or_default()).collect()
+    });
+    if stop.load(Ordering::Relaxed) {
+        return None;
+    }
+    Some(parts.into_iter().fold(ConvertTally::default(), |a, b| ConvertTally {
+        write: a.write + b.write,
+        transparent: a.transparent + b.transparent,
+        other: a.other + b.other,
+    }))
 }
 
 /// Write `pb` as a JPEG at `to`, a path that does not exist yet: a temp name
@@ -556,6 +617,33 @@ mod writeback_tests {
         assert_eq!(image_dims(&lib.join("A/cover.jpg")), Some((400, 400)));
         assert!(!lib.join("B/cover.jpg").exists());
         assert!(!kept.join("A").exists() && !kept.join("B").exists(), "nothing kept for a refusal");
+    }
+
+    /// The number in the confirm is the number the run then writes.
+    #[test]
+    fn the_convert_confirm_counts_what_the_run_will_write() {
+        use std::sync::atomic::AtomicBool;
+        let base = tmpdir("convert-tally");
+        let (lib, kept) = (base.join("library"), base.join("originals"));
+        for i in 0..6 {
+            png(&lib.join(format!("ok{i}.png")), 40, 40, false, 0xff0000ff);
+        }
+        png(&lib.join("opaque-rgba.png"), 40, 40, true, 0xff0000ff); // alpha channel, nothing see-through
+        png(&lib.join("clear1.png"), 40, 40, true, 0xff000080);
+        png(&lib.join("clear2.png"), 40, 40, true, 0xff000000);
+        png(&lib.join("both.png"), 40, 40, false, 0xff0000ff);
+        jpeg(&lib.join("both.jpg"), 40, 40, 0x00ff00ff);
+        let mut files: Vec<PathBuf> = fs::read_dir(&lib).unwrap().map(|e| e.unwrap().path()).collect();
+        files.sort();
+        let go = AtomicBool::new(false);
+        let t = convert_tally(&files, &lib, &kept, convert(), 4, &go).unwrap();
+        assert_eq!(t, ConvertTally { write: 7, transparent: 2, other: 1 });
+        assert!(!kept.exists(), "counting creates nothing");
+        assert_eq!(convert_tally(&files, &lib, &kept, convert(), 4, &AtomicBool::new(true)), None, "Stop stops it");
+
+        let wb = WriteBack::start(&kept).unwrap();
+        let ok = files.iter().filter(|f| matches!(wb.one(f, &rel_under(f, &lib).unwrap(), convert(), false), Ok(Some(_)))).count();
+        assert_eq!(ok, t.write);
     }
 
     #[test]
