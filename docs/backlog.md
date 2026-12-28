@@ -4,6 +4,28 @@ Planned work that is agreed in outline but not started. Each entry says why,
 what, and what is still open. Remove an entry when it ships (the CHANGELOG
 takes over from there).
 
+## Both apps at a glance (checked against both codebases 2026-12-28)
+
+This app at 0.10.0; the macOS sibling at 1.2.0. Its
+own list is `docs/gtk-parity-plan.md` there. Details are in the sections below.
+
+| Item | GTK | macOS |
+|---|---|---|
+| Dimension filters in Batch | open, next | open |
+| Square crop at the image's own size, in Edit | open | open |
+| Desaturate / greyscale | open | open |
+| Library confirm counts transparent PNGs Convert will refuse | fixed in 0.10.0 | open (F5) |
+| Convert still shows the canvas size, and says it writes a PNG | fixed in 0.10.0 | open (F5) |
+| Cover / Fit read as "every file needs work" | open | open |
+| Remember the last list's folder | 0.10.0 | macOS's open panel may do it; check there |
+| The "Job" question | open | its control is already labelled Job |
+| Clear canvas | 0.9.0 | open (G2) |
+| Border | 0.10.0 | open (G3) |
+| Border as a Batch job | undecided | undecided |
+| Dry run as its own button; Files / Last run | 0.4.0 | open (F2, F3) |
+| Fit at 75% / 50% | 0.5.2 | open (F10) |
+| 2026-11-24 icon | 0.8.0 | open (G1) |
+
 ## The cover review loop (planned 2026-11-13)
 
 The items below fit together into one loop for keeping a library's covers in
@@ -23,16 +45,16 @@ scope, Square, Pad, the review grid (0.4.0) and the library write-back
 
 ## Label art: the same loop, for label images (noted 2026-11-20)
 
-**Where it stands.** ndisc 0.8.0 (released 2026-11-20) keeps labels in its
-database, has a label art folder setting (the masters folder, matched to
-labels by name, with a hand pick per label) and checks each label's local
-file beside its published image in its Review overlay. It does **not yet
-export label lines**: that is ndisc's stage 3c, and until it lands there is
-nothing for ncover to read.
+**Where it stands (2026-12-28).** Built on every side but one. ndisc exports
+one line per flagged label file; both n.cover apps read those lists, have a
+Label art scope over `<library root>/_labels`, and write into the library
+keeping the originals. Convert has been run over `_labels` for real
+(2026-11-23).
 
-**Added the same day (by the user): a Label art scope** — a fourth Scope
-button over `<library root>/_labels`, for running a recipe over every label
-image at once. Lists stay the way to act on the flagged few.
+**Still to do:** ndisc's stage 3d, uploading a label's local file and pointing
+the label at it (its `docs/backlog.md`). Nothing is left to build here. A real
+Square / Pad run from a label export, rechecked in ndisc afterwards, is not
+recorded anywhere yet.
 
 **Decided 2026-11-20 (by the user): labels stay list lines.** No Labels
 section and no Covers / Labels filter in Batch. ndisc decides which labels
@@ -48,61 +70,21 @@ a one-folder list in the readout ("Label list · tjmzx-labels"); suggest
 Pad over Square for logos (a centre crop can cut a logo's type); say "for 5
 labels" rather than "in 1 folder".
 
-**ncover's side is built, not released.** Label art reaches ncover only as
-list lines: one line per label, all pointing
-into one folder of logos. `3ccf23d` lets a list name several files in one
-folder (it took only the last before). With the library write-back
-(`cd4a8a8`) and the Mac-parity Batch changes (`6a7fb21`), that is everything
-since v0.4.0, all unreleased.
-
-**ndisc 3c is built** (2026-11-20, after 0.8.0): Review → Labels → Local
-files → Export list writes one line per flagged label file, in the cover
-list's format. The real export (76 lines) loads here with nothing skipped;
-Square takes 5 logos and Cap 14 once named files ignore the name filter
-(fixed the same day; the default "cover" filter dropped every label file).
-
-**Still to do, in order:**
-
-1. ~~ndisc 3c~~ (built; needs an ndisc release to reach the installed app).
-2. **Release ncover 0.5.0** with the write-back and the list fix, so the
-   installed app can take that export.
-3. **First real run**: ndisc's label export → ncover From a list… →
-   Square / Pad (Pad was built partly for logos) → Into the library with
-   an originals folder → ndisc rechecks. Watch: the originals land under
-   `originals/<labels folder>/<file>`, and ndisc's match still finds each
-   file (names are kept, so it should).
-4. **ndisc 3d**: upload a label's local file and point the label at it,
-   then publish the labels manifest.
-5. **macOS**: Phase F7 (several files in one folder) before that app takes
-   a label list; F1 for the write-back.
-
 ## Next build: notes from the first real Convert (2026-11-23)
 
 From the user, after converting `_labels` into the library (6 written, 2
 refused for transparency; log and originals checked). Fixes first, then
 features.
 
-**Fixes (0.7.1)**
+**Fixed in 0.10.0:** the library confirm's count, Convert's readout and size
+dropdown, and the last list's folder. Still open:
 
-- **The library confirm counts every PNG.** "Replace 8 covers" when 6 will
-  be written: the number is read off the Run label, which counts PNGs, and
-  the 2 transparent ones are refused at run time. Count what the run will
-  write, and name the refusals ("6 covers · 2 PNGs with transparency will
-  be refused"). Under the Label art scope say "labels", not "covers". The
-  "rescan in ndisc" sentence was written for covers; check whether labels
-  need it.
-- **Convert's recipe readout is stale.** Under Convert the line still reads
-  "→ 600×600 PNG" and the size dropdown is still shown, though neither
-  applies: hide the size, and read "→ JPEG, same size".
 - **Cover and Fit offer to run every file**, "Run (320 files)", when 276 of
   the 319 label images are already 600 × 600 and the recipe says 600 px.
   They are framings, not tidying jobs, so they write every file by design;
   but it reads as "320 need work". Either say so in the survey line ("every
   file is rewritten as a square PNG, including the 276 already 600 px"),
   or let them skip a file already square at the canvas size.
-- **Remember the last list's folder.** `List…` opens at a default each
-  time; open it where the last cover list was loaded from (ndisc's exports
-  live in `~/Documents/N-suite/ndisc`).
 
 **The "Job" question.** The dropdown labelled with its current value
 ("Cover") holds two kinds of thing: framings (Cover, Fit) that write a new
@@ -127,9 +109,8 @@ make that list easy to see and hand back, maybe as its own Export.
 
 **Features, later**
 
-- ~~**A square border / frame**~~ — **built 2026-12-28** in Edit, as
-  **+ Border**: drawn over the canvas edges, so neither the art nor the
-  canvas changes size. Still open: whether it should also be a Batch job.
+- **Border as a Batch job?** Edit has **+ Border** (2026-12-28), drawn over
+  the canvas edges. Whether Batch should offer it too is not decided.
 - **Desaturate / greyscale**, if feasible: an `Operation` in the
   composition (so it has its vector form via an SVG colour matrix, as
   Invert does), and perhaps a Batch job. Fits the monochrome-by-default
@@ -141,16 +122,11 @@ make that list easy to see and hand back, maybe as its own Export.
 (folder · cover file · artist — title · disk WxH · published WxH · format ·
 kinds · actions, tab-separated, `-` = empty). The framing picks the lines
 (`ncover:cap`, `ncover:square`), only the named cover file is taken, and the
-survey counts the lines left out. Still to build:
+survey counts the lines left out. **Convert** followed in 0.7.0; since ndisc
+0.10.5 (2026-11-27) PNG is no longer flagged and the export writes no
+`ncover:convert` lines, so Convert is now a job chosen by hand (a list
+exported before that still works). Still to build:
 
-- ~~**Convert (PNG → JPEG)**~~ — **built 2026-11-22**, after the Mac built
-  it first (1.1.0). The framing dropdown's sixth entry, taking the
-  `ncover:convert` lines; quality 92, same pixels, non-PNGs left alone, a
-  transparent PNG refused. Into the library too, which the Mac still
-  refuses: the log's 11th column (Convert lines only) records the removed
-  PNG, and Put back uses it. The Mac follows in the same wave. Order when a
-  cover needs several jobs: square, then cap; convert joins whichever run
-  writes last.
 - **Filters** beside the name filter, for a folder or the manifest scope:
   non-square by more than X%, long side over N px, long side under N px.
   They join the walk's selection, not a separate pass, so the survey line,
@@ -178,8 +154,10 @@ chooses "a select few". Still to build:
 - **A draggable square crop in the editor** for a single image, saved in
   the original format. A centre crop is wrong for some covers. For example,
   a CD insert with the hinge strip down one side needs the crop taken from
-  the other side. Overwrite already writes a JPEG back as JPEG, so the
-  crop only needs the editor's side.
+  the other side. **Partly possible today:** Cover, drag to choose the crop,
+  then Overwrite keeps the format. But the result is one of the five canvas
+  sizes (200–1000), so a 600×535 insert is enlarged to 600 or shrunk to 400.
+  What is missing is a crop at the image's own size (535×535).
 
 **Open.**
 

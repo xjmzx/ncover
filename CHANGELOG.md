@@ -11,6 +11,8 @@ to diverge. Its version numbers are independent of these.
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-12-28
+
 ### Added
 - **+ Border**: a square border, 1–200 px wide (20 to start) in its own
   well's colour, drawn **over** the edges of the canvas. The picture keeps
@@ -19,7 +21,25 @@ to diverge. Its version numbers are independent of these.
   Save SVG and Overwrite. A narrower border on top of a wider one makes a
   double border.
 
+### Fixed
+- **The Convert confirm counts what will be written.** It used to count every
+  PNG ("Replace 8 covers" for a run that wrote 6), because a PNG with
+  transparent areas is only found out by decoding it. Run now checks the
+  files first, off the UI thread (Stop stops it), asks "Convert 6 label
+  images in the library?" and says how many will be refused. When none can be
+  converted it says so instead of asking.
+- **Convert has no size.** Its size dropdown is hidden, and the line under
+  the recipe reads "→ JPEG, same size" instead of "→ 600×600 PNG".
+- **The library confirm names what it touches**: label images under the Label
+  art scope, images under a list, covers otherwise.
+- **List… opens where the last list was loaded from**, remembered between
+  launches (`list_dir` in `data.json`).
+
 ### For the macOS sibling
+- **Convert's count and its size control are wrong there too** (its plan, F5).
+  Test to port: `the_convert_confirm_counts_what_the_run_will_write`
+  (`ncover/src/writeback.rs`). The tally asks the write-back's own dry
+  question per file, so the two cannot disagree.
 - **Built here first, not on the Mac yet: Border.** The backlog had left open
   whether the canvas grows or the art shrinks; the decision is neither, it is
   an overlay. The shape: an operation with a `width` in canvas pixels and a
@@ -30,6 +50,10 @@ to diverge. Its version numbers are independent of these.
   `a_border_covers_the_edges_and_leaves_the_inside_alone`
   (`ncover/src/composition.rs`) and `a_border_is_the_same_in_the_svg`
   (`ncover/src/vector.rs`, exact agreement with librsvg).
+- **Still to port from earlier releases**, checked against the Mac's 1.2.0:
+  Clear canvas (0.9.0), the 2026-11-24 icon (0.8.0), Fit at 75% / 50%
+  (0.5.2), and Dry run as its own button with Files / Last run (0.4.0).
+  `docs/backlog.md` here opens with one table of what each app has.
 
 ## [0.9.0] — 2026-11-24
 
@@ -493,7 +517,8 @@ became installable from a release rather than only from source.
   a Preview contact sheet and a dry run. It never writes over the source.
 - Save as PNG, or overwrite the original PNG in place.
 
-[Unreleased]: https://github.com/xjmzx/ncover/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/xjmzx/ncover/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/xjmzx/ncover/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/xjmzx/ncover/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/xjmzx/ncover/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/xjmzx/ncover/compare/v0.6.0...v0.7.0
